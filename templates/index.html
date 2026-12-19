@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08091b">
+  <meta name="description" content="Compare resume skills with job requirements using SkillLens.">
+  <title>SkillLens | Resume matching</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="SkillLens home">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span>SkillLens</span>
+    </a>
+    <span class="header-note">Resume intelligence <span aria-hidden="true">/</span> Private by design</span>
+  </header>
+
+  <main id="main" class="page-shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">A clearer way to find the fit</p>
+        <h1 id="hero-title">Good people,<br><em>matched by skill.</em></h1>
+        <p class="hero-description">
+          Compare candidate experience with the work ahead. A thoughtful shortlist,
+          grounded in skills and ready for human review.
+        </p>
+      </div>
+      <p class="hero-aside">People first<br>Evidence led<br>Human reviewed</p>
+      <span class="hero-orbit" aria-hidden="true"></span>
+    </section>
+
+    {% if errors %}
+    <section class="message message-error" role="alert" aria-labelledby="error-title">
+      <h2 id="error-title">We couldn’t complete that request</h2>
+      <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if warnings %}
+    <section class="message message-warning" role="status" aria-labelledby="warning-title">
+      <h2 id="warning-title">Resume skills need a check</h2>
+      <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+      {% if diagnostics %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Resume</th><th>Text recovered</th><th>Result</th></tr></thead>
+          <tbody>
+          {% for item in diagnostics %}
+            <tr>
+              <td>{{ item.filename }}</td>
+              <td>{{ item.text_characters }} characters</td>
+              <td>{{ item.message }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="workflow" aria-labelledby="workflow-title">
+      <div class="section-intro">
+        <p class="section-kicker">01 <span>/</span> Build your shortlist</p>
+        <h2 id="workflow-title">Start with the role <span class="heading-aside">Then add your people</span></h2>
+        <p class="section-note">
+          Add a job description and PDF resumes. Role skills come from the job
+          description or your manual list; resumes are analyzed separately.
+        </p>
+      </div>
+
+      <form class="analysis-form" action="{{ url_for('analyze') }}" method="post" enctype="multipart/form-data">
+        <div class="form-grid">
+          <div class="field file-field">
+            <label for="resumes">Resume files <span class="required-mark">PDF</span></label>
+            <p class="field-help" id="resume-help">Select one or more resumes, up to 50 MB total.</p>
+            <input id="resumes" name="resumes" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="resume-help">
+          </div>
+
+          <div class="role-fields">
+            <div class="field">
+              <label for="jd_text">Job description</label>
+              <textarea id="jd_text" name="jd_text" rows="8" placeholder="Paste the role and include a Required Skills section...">{{ jd_text|default('') }}</textarea>
+              <p class="field-help">Labeled “Required Skills” sections and bullet lists are supported.</p>
+            </div>
+
+            <div class="field">
+              <label for="manual_skills">Add specific skills <span class="optional-mark">Optional</span></label>
+              <input id="manual_skills" name="manual_skills" type="text" value="{{ manual_skills|default('') }}" placeholder="Excel, bookkeeping, reconciliation">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-options">
+          <label class="check-option" for="only_manual">
+            <input id="only_manual" name="only_manual" type="checkbox" {% if only_manual|default(false) %}checked{% endif %}>
+            <span>Use only my manual skills list</span>
+          </label>
+          <label class="check-option" for="mask_pii">
+            <input id="mask_pii" name="mask_pii" type="checkbox" {% if mask_pii is not defined or mask_pii %}checked{% endif %}>
+            <span>Mask personal details in extracted information</span>
+          </label>
+        </div>
+
+        <div class="threshold-row">
+          <label for="threshold">Skill similarity threshold <output id="threshold-value">{{ threshold|default(0.65) }}</output></label>
+          <input id="threshold" name="threshold" type="range" min="0.40" max="0.95" step="0.05" value="{{ threshold|default(0.65) }}">
+          <p class="field-help">Higher values require a closer semantic match.</p>
+        </div>
+
+        <button class="submit-button" type="submit">
+          <span class="button-label">Compare candidates</span>
+          <span aria-hidden="true">→</span>
+        </button>
+        <p class="privacy-inline">Files are processed in memory and are not intentionally saved by the app. Use resumes you have permission to process.</p>
+      </form>
+    </section>
+
+    {% if jd_skills %}
+    <section class="results-section" aria-labelledby="skills-title">
+      <p class="section-kicker">02 <span>/</span> Role profile</p>
+      <h2 id="skills-title">Skills in focus</h2>
+      <ul class="skill-list">
+        {% for skill in jd_skills %}<li>{{ skill }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if ranked %}
+    <section class="results-section shortlist" aria-labelledby="shortlist-title">
+      <p class="section-kicker">03 <span>/</span> Candidate review</p>
+      <h2 id="shortlist-title">Your shortlist</h2>
+      <div class="metrics" aria-label="Summary">
+        <div class="metric"><span>Candidates reviewed</span><strong>{{ candidate_count }}</strong></div>
+        <div class="metric"><span>Role skills</span><strong>{{ jd_skills|length }}</strong></div>
+        <div class="metric"><span>Top alignment</span><strong>{{ top_alignment }}</strong></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Rank</th><th>Candidate (file)</th><th>Match</th><th>Matched</th><th>Missing</th><th>Skills found</th></tr>
+          </thead>
+          <tbody>
+          {% for candidate in ranked %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ candidate.candidate }}</td>
+              <td><strong>{{ candidate.match_percent }}%</strong></td>
+              <td>{{ candidate.matched|length }}</td>
+              <td>{{ candidate.missing|length }}</td>
+              <td>{{ candidate.n_skills }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="details-heading">Explore each candidate</h3>
+      {% for candidate in ranked %}
+      <details class="candidate-detail">
+        <summary>
+          <span>#{{ loop.index }} &nbsp; {{ candidate.candidate }}</span>
+          <strong>{{ candidate.match_percent }}% alignment</strong>
+        </summary>
+        <div class="candidate-content">
+          <div>
+            <h4>Matched skills</h4>
+            {% if candidate.matched %}
+            <ul class="match-list">
+              {% for match in candidate.matched %}
+              <li><span>{{ match[0] }} <small>← {{ match[1] }}</small></span><strong>{{ (match[2] * 100)|round|int }}%</strong></li>
+              {% endfor %}
+            </ul>
+            {% else %}<p class="muted">No matching skills found.</p>{% endif %}
+          </div>
+          <div>
+            <h4>Skills to explore</h4>
+            {% if candidate.missing %}
+            <ul class="plain-list">{% for skill in candidate.missing %}<li>{{ skill }}</li>{% endfor %}</ul>
+            {% else %}<p class="muted">All listed role skills are covered.</p>{% endif %}
+            <p class="muted text-count">{{ candidate.text_characters }} characters of text extracted</p>
+          </div>
+          {% if candidate.resume_info %}
+          <div class="extracted-info">
+            <h4>Extracted resume details</h4>
+            {% for label, values in candidate.resume_info.items() %}
+              {% if label != "Skills" %}<p><strong>{{ label|replace('_', ' ') }}:</strong> {{ values[:6]|join(', ') }}</p>{% endif %}
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </details>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <aside class="human-note">
+      <strong>People first.</strong> Match scores are decision-support signals, not hiring decisions.
+      Resume wording and format can affect extraction. Review candidate materials directly.
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    <span>SkillLens <span aria-hidden="true">/</span> Skills, not assumptions</span>
+    <span>Private by design <span aria-hidden="true">·</span> Human reviewed</span>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
